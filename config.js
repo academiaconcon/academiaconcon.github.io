@@ -5,8 +5,8 @@
 //  las reglas de supabase/schema.sql).
 // =====================================================================
 export default {
-  SUPABASE_URL: 'https://TU-PROYECTO.supabase.co',
-  SUPABASE_ANON_KEY: 'PEGA-AQUI-LA-ANON-KEY',
+  SUPABASE_URL: 'https://voqrgeclvcjkmwduxohd.supabase.co',
+  SUPABASE_ANON_KEY: 'sb_publishable_p2aglkCjZAHOskTeDDRK3g_4NcxclVL',
 
   ACADEMIA: 'Academia Formativa de Fútbol Concón',
   LUGAR: 'Estadio Atlético de Concón',

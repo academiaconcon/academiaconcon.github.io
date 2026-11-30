@@ -41,37 +41,27 @@ const nomCat = id => cat(id)?.nombre || 'Sin categoría';
 const nombreAlumno = a => `${a.nombres} ${a.apellidos}`;
 const pct = (a, b) => (b ? Math.round((a / b) * 100) : null);
 
-function edad(fn) {
-  const n = fechaD(fn), h = new Date();
-  let e = h.getFullYear() - n.getFullYear();
-  if (h.getMonth() < n.getMonth() || (h.getMonth() === n.getMonth() && h.getDate() < n.getDate())) e--;
-  return e;
-}
-function categoriaPorFecha(fn) {
-  if (!fn) return null;
-  const y = Number(fn.slice(0, 4));
-  return S.categorias.find(c => c.activa && y >= c.anio_desde && y <= c.anio_hasta) || null;
-}
-function limpiarRut(r) { return String(r || '').replace(/[^0-9kK]/g, '').toUpperCase(); }
-function rutValido(r) {
-  const c = limpiarRut(r);
-  if (c.length < 2) return false;
-  const cuerpo = c.slice(0, -1), dv = c.slice(-1);
-  let suma = 0, m = 2;
-  for (let i = cuerpo.length - 1; i >= 0; i--) { suma += Number(cuerpo[i]) * m; m = m === 7 ? 2 : m + 1; }
-  const res = 11 - (suma % 11);
-  return dv === (res === 11 ? '0' : res === 10 ? 'K' : String(res));
-}
-function normalizarRut(r) { const c = limpiarRut(r); return c ? `${c.slice(0, -1)}-${c.slice(-1)}` : ''; }
-function fmtRut(r) {
-  const c = limpiarRut(r); if (!c) return '';
-  return c.slice(0, -1).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + '-' + c.slice(-1);
-}
 function waLink(tel) {
   let d = String(tel || '').replace(/\D/g, '');
   if (!d) return null;
   if (d.length === 9) d = '56' + d;
   return `https://wa.me/${d}`;
+}
+
+// Ventana de confirmación propia (más clara en el celular que la del navegador)
+function confirmar(msg, textoOk = 'Aceptar') {
+  return new Promise(res => {
+    const d = document.createElement('div');
+    d.className = 'modal';
+    d.innerHTML = `<div class="modal-caja" role="dialog" aria-modal="true"><p class="pre">${esc(msg)}</p>
+      <div class="acciones"><button class="btn sec" data-r="0">Cancelar</button><button class="btn" data-r="1">${esc(textoOk)}</button></div></div>`;
+    d.addEventListener('click', e => {
+      const b = e.target.closest('[data-r]');
+      if (b || e.target === d) { d.remove(); res(b?.dataset.r === '1'); }
+    });
+    document.body.appendChild(d);
+    d.querySelector('[data-r="1"]').focus();
+  });
 }
 
 let toastT;
@@ -86,7 +76,6 @@ function traducir(e) {
   if (/Email not confirmed/i.test(m)) return 'Debes confirmar tu correo: revisa tu bandeja (y spam).';
   if (/already registered/i.test(m)) return 'Ese correo ya tiene una cuenta. Usa “Olvidé mi clave” si no la recuerdas.';
   if (/Password should be at least/i.test(m)) return 'La clave debe tener al menos 6 caracteres.';
-  if (/alumnos_rut_unico/i.test(m)) return 'Ya existe un alumno inscrito con ese RUT.';
   if (/row-level security|permission denied/i.test(m)) return 'No tienes permiso para hacer esto.';
   if (/fetch|network/i.test(m)) return 'Sin conexión. Inténtalo de nuevo.';
   if (/rate limit/i.test(m)) return 'Demasiados intentos. Espera un minuto.';
@@ -363,7 +352,7 @@ async function vInicioApoderado(ctx) {
     ${hijos.length ? `<ul class="lista">${hijos.map(h => {
       const x = r(h.id), p = x ? pct(x.asistidas, x.total) : null;
       return `<li><a class="fila" href="#/alumno/${h.id}"><span><b>${esc(nombreAlumno(h))}</b><br>
-        <small>${esc(nomCat(h.categoria_id))} · ${edad(h.fecha_nacimiento)} años</small>
+        <small>${esc(nomCat(h.categoria_id))}</small>
         ${h.estado === 'inactivo' ? ' <span class="tag mal">Inactivo</span>' : ''}</span>
         <span class="fila-der">${p === null ? '<small>Sin registros aún</small>' : `<b>${p}%</b><br><small>asistencia</small>`}</span></a></li>`;
     }).join('')}</ul>`
@@ -414,36 +403,24 @@ async function vFormAlumno(ctx, { modo, id }) {
   const nuevo = !a;
   const deApoderado = nuevo ? modo === 'apoderado' : a.apoderado_id === S.user.id;
   const v = k => esc(a?.[k] ?? '');
-  const ap = nuevo && deApoderado
-    ? { apoderado_nombre: S.perfil.nombre, apoderado_telefono: S.perfil.telefono, apoderado_email: S.perfil.email || S.user.email } : a || {};
+  const ap = nuevo && deApoderado ? { apoderado_nombre: S.perfil.nombre, apoderado_telefono: S.perfil.telefono, apoderado_email: S.perfil.email || S.user.email } : a || {};
   view.innerHTML = `<h1>${nuevo ? 'Inscripción' : 'Editar ficha'}</h1>
-    ${nuevo ? '<p class="muted">Toma 2 minutos. Los campos con * son obligatorios.</p>' : ''}
+    ${nuevo ? '<p class="muted">Toma 1 minuto. Solo pedimos lo necesario.</p>' : ''}
     <form id="f" novalidate>
       <fieldset><legend>Alumno o alumna</legend>
-        <div class="dos"><div class="campo"><label>Nombres *</label><input name="nombres" required value="${v('nombres')}"></div>
-        <div class="campo"><label>Apellidos *</label><input name="apellidos" required value="${v('apellidos')}"></div></div>
-        <div class="dos"><div class="campo"><label>RUT</label><input name="rut" inputmode="text" placeholder="12.345.678-9" value="${esc(fmtRut(a?.rut))}"><div class="error-campo" id="e-rut"></div></div>
-        <div class="campo"><label>Fecha de nacimiento *</label><input name="fecha_nacimiento" type="date" required value="${v('fecha_nacimiento')}"></div></div>
-        <div class="dos"><div class="campo"><label>Categoría</label><select name="categoria_id">${opcionesCat(a?.categoria_id)}</select><div class="ayuda" id="ayuda-cat">Se elige sola según el año de nacimiento.</div></div>
-        <div class="campo"><label>Sexo</label><select name="sexo"><option value="">—</option>${['F', 'M', 'Otro'].map(s => `<option ${a?.sexo === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div></div>
-        <div class="dos"><div class="campo"><label>Colegio</label><input name="colegio" value="${v('colegio')}"></div>
-        <div class="campo"><label>Dirección / sector</label><input name="direccion" value="${v('direccion')}"></div></div>
+        <div class="dos"><div class="campo"><label>Nombres *</label><input name="nombres" required autocomplete="off" value="${v('nombres')}"></div>
+        <div class="campo"><label>Apellidos *</label><input name="apellidos" required autocomplete="off" value="${v('apellidos')}"></div></div>
+        <div class="campo"><label>Categoría *</label><select name="categoria_id" required>${opcionesCat(a?.categoria_id)}</select></div>
       </fieldset>
-      <fieldset><legend>Salud</legend>
-        <div class="campo"><label>Previsión</label><select name="prevision">${['', 'Fonasa', 'Isapre', 'Otra', 'Ninguna'].map(s => `<option value="${s}" ${a?.prevision === s ? 'selected' : ''}>${s || '—'}</option>`).join('')}</select></div>
-        <div class="campo"><label>Alergias, enfermedades o indicaciones importantes</label><textarea name="condiciones_salud" placeholder="Ej.: asma (usa inhalador), alergia a…">${v('condiciones_salud')}</textarea>
-        <div class="ayuda">Solo la ven los profesores, para cuidar a tu hijo/a en la cancha.</div></div>
-      </fieldset>
-      <fieldset><legend>Apoderado/a y emergencia</legend>
-        <div class="dos"><div class="campo"><label>Nombre apoderado/a *</label><input name="apoderado_nombre" required value="${esc(ap.apoderado_nombre || '')}"></div>
-        <div class="campo"><label>Teléfono apoderado/a *</label><input name="apoderado_telefono" type="tel" required value="${esc(ap.apoderado_telefono || '')}"></div></div>
-        <div class="campo"><label>Correo apoderado/a</label><input name="apoderado_email" type="email" value="${esc(ap.apoderado_email || '')}"></div>
-        <div class="dos"><div class="campo"><label>Contacto de emergencia</label><input name="emergencia_nombre" value="${v('emergencia_nombre')}" placeholder="Nombre y parentesco"></div>
-        <div class="campo"><label>Teléfono de emergencia</label><input name="emergencia_telefono" type="tel" value="${v('emergencia_telefono')}"></div></div>
+      <fieldset><legend>Apoderado/a</legend>
+        <div class="dos"><div class="campo"><label>Nombre *</label><input name="apoderado_nombre" required value="${esc(ap.apoderado_nombre || '')}"></div>
+        <div class="campo"><label>Teléfono (WhatsApp) *</label><input name="apoderado_telefono" type="tel" required value="${esc(ap.apoderado_telefono || '')}"></div></div>
+        <div class="campo"><label>Correo</label><input name="apoderado_email" type="email" autocomplete="email" value="${esc(ap.apoderado_email || '')}"></div>
+        <div class="ayuda" style="margin:-.4rem 0 .8rem">Para avisos y por si ocurre algo durante el entrenamiento.</div>
       </fieldset>
       <fieldset><legend>Autorizaciones</legend>
         <label class="check"><input type="checkbox" name="acepta_datos" ${a?.acepta_datos ? 'checked' : ''}>
-          <span>* Autorizo a la ${esc(CONFIG.ACADEMIA)} a guardar estos datos solo para la gestión de la academia (inscripción, asistencia y seguridad), y entiendo que puedo pedir corregirlos o eliminarlos.</span></label>
+          <span>* Autorizo a la ${esc(CONFIG.ACADEMIA)} a guardar estos datos solo para la inscripción y el control de asistencia, y entiendo que puedo pedir corregirlos o eliminarlos.</span></label>
         <label class="check"><input type="checkbox" name="autoriza_imagen" ${a?.autoriza_imagen ? 'checked' : ''}>
           <span>Autorizo que mi hijo/a aparezca en las fotos grupales de los entrenamientos, usadas como respaldo de asistencia (no se publican).</span></label>
         ${esStaff() && !nuevo ? `<div class="campo"><label>Estado</label><select name="estado"><option value="activo" ${a.estado === 'activo' ? 'selected' : ''}>Activo</option><option value="inactivo" ${a.estado === 'inactivo' ? 'selected' : ''}>Inactivo</option></select></div>` : ''}
@@ -453,35 +430,18 @@ async function vFormAlumno(ctx, { modo, id }) {
     </form>`;
 
   const f = view.querySelector('#f');
-  const selCat = f.categoria_id;
-  f.fecha_nacimiento.addEventListener('change', () => {
-    const c = categoriaPorFecha(f.fecha_nacimiento.value);
-    const ay = view.querySelector('#ayuda-cat');
-    if (c) { selCat.value = c.id; ay.textContent = `Corresponde a ${c.nombre} (${edad(f.fecha_nacimiento.value)} años).`; }
-    else if (f.fecha_nacimiento.value) ay.textContent = 'Este año de nacimiento no calza con ninguna categoría activa; elige una o consulta con el profesor.';
-  });
-  f.rut.addEventListener('blur', () => {
-    const e = view.querySelector('#e-rut');
-    if (!f.rut.value) { e.textContent = ''; return; }
-    if (rutValido(f.rut.value)) { f.rut.value = fmtRut(f.rut.value); e.textContent = ''; } else e.textContent = 'RUT no válido, revísalo.';
-  });
-
   f.onsubmit = async ev => {
     ev.preventDefault();
     const d = form2obj(f);
     const errs = [];
     if (!d.nombres || !d.apellidos) errs.push('Nombres y apellidos.');
-    if (!d.fecha_nacimiento) errs.push('Fecha de nacimiento.');
-    if (d.rut && !rutValido(d.rut)) errs.push('El RUT no es válido.');
+    if (!d.categoria_id) errs.push('Categoría.');
     if (!d.apoderado_nombre || !d.apoderado_telefono) errs.push('Nombre y teléfono del apoderado/a.');
+    if (d.apoderado_email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(d.apoderado_email)) errs.push('El correo no es válido.');
     if (!d.acepta_datos) errs.push('Debes aceptar el uso de los datos para inscribir.');
     view.querySelector('#errores').innerHTML = errs.length ? `<div class="alerta mal">Falta completar:<br>${errs.map(esc).join('<br>')}</div>` : '';
     if (errs.length) return;
-    const fila = {
-      ...d, rut: d.rut ? normalizarRut(d.rut) : null,
-      categoria_id: d.categoria_id ? Number(d.categoria_id) : (categoriaPorFecha(d.fecha_nacimiento)?.id ?? null),
-      sexo: d.sexo || null, prevision: d.prevision || null,
-    };
+    const fila = { ...d, categoria_id: Number(d.categoria_id), apoderado_email: d.apoderado_email || null };
     const b = f.querySelector('button.grande'); b.disabled = true;
     try {
       if (nuevo) {
@@ -518,7 +478,7 @@ async function vFicha(ctx, id) {
   const wa = waLink(a.apoderado_telefono);
   const dato = (l, v) => v ? `<tr><th>${l}</th><td>${v}</td></tr>` : '';
   view.innerHTML = `<div class="encabezado"><div><h1>${esc(nombreAlumno(a))}</h1>
-      <p class="muted" style="margin-top:-.5rem">${esc(nomCat(a.categoria_id))} · ${edad(a.fecha_nacimiento)} años
+      <p class="muted" style="margin-top:-.5rem">${esc(nomCat(a.categoria_id))}
       ${a.estado === 'inactivo' ? ' <span class="tag mal">Inactivo</span>' : ''}
       ${a.autoriza_imagen ? '' : ' <span class="tag warn">📵 Sin autorización de imagen</span>'}</p></div>
       <a class="btn sec chico" href="#/alumno/${a.id}/editar">✏️ Editar</a></div>
@@ -528,15 +488,11 @@ async function vFicha(ctx, id) {
       <div class="card stat"><b>${res?.atrasos ?? 0}</b>Atrasos</div>
       <div class="card stat"><b>${res?.ausencias ?? 0}</b>Ausencias</div>
     </div>
-    ${a.condiciones_salud ? `<div class="alerta"><b>⚕️ Salud:</b> ${esc(a.condiciones_salud)}</div>` : ''}
     <h2>Datos</h2>
     <div class="scroll-x"><table class="tabla">
-      ${dato('RUT', esc(fmtRut(a.rut)))}${dato('Nacimiento', fmtFecha(a.fecha_nacimiento, true))}${dato('Sexo', esc(a.sexo))}
-      ${dato('Colegio', esc(a.colegio))}${dato('Dirección', esc(a.direccion))}${dato('Previsión', esc(a.prevision))}
       ${dato('Apoderado/a', esc(a.apoderado_nombre))}
       ${dato('Teléfono', a.apoderado_telefono ? `<a href="tel:${esc(a.apoderado_telefono)}">${esc(a.apoderado_telefono)}</a>${wa ? ` · <a href="${wa}" target="_blank" rel="noopener">WhatsApp</a>` : ''}` : '')}
-      ${dato('Correo', esc(a.apoderado_email))}
-      ${dato('Emergencia', a.emergencia_nombre || a.emergencia_telefono ? `${esc(a.emergencia_nombre)} <a href="tel:${esc(a.emergencia_telefono)}">${esc(a.emergencia_telefono)}</a>` : '')}
+      ${dato('Correo', a.apoderado_email ? `<a href="mailto:${esc(a.apoderado_email)}">${esc(a.apoderado_email)}</a>` : '')}
       ${dato('Inscripción', new Date(a.created_at).toLocaleDateString('es-CL'))}
     </table></div>
 
@@ -570,12 +526,12 @@ async function vFicha(ctx, id) {
     catch (e) { toast(traducir(e), true); }
   };
   view.querySelectorAll('[data-borrar-obs]').forEach(b => b.onclick = async () => {
-    if (!confirm('¿Borrar esta observación?')) return;
+    if (!await confirmar('¿Borrar esta observación?')) return;
     try { await q(sb.from('observaciones').delete().eq('id', b.dataset.borrarObs)); router(); } catch (e) { toast(traducir(e), true); }
   });
   const bb = view.querySelector('#borrar');
   if (bb) bb.onclick = async () => {
-    if (!confirm(`Se eliminará la ficha de ${nombreAlumno(a)} y TODO su historial de asistencia. Esto no se puede deshacer. Si solo dejó de venir, mejor márcalo como “Inactivo”.\n\n¿Eliminar definitivamente?`)) return;
+    if (!await confirmar(`Se eliminará la ficha de ${nombreAlumno(a)} y TODO su historial de asistencia. Esto no se puede deshacer. Si solo dejó de venir, mejor márcalo como “Inactivo”.\n\n¿Eliminar definitivamente?`)) return;
     try { await q(sb.from('alumnos').delete().eq('id', a.id)); toast('Ficha eliminada.'); location.hash = '#/alumnos'; } catch (e) { toast(traducir(e), true); }
   };
 }
@@ -592,23 +548,22 @@ async function vAlumnos(ctx) {
   if (!ctx.vigente()) return;
   const r = Object.fromEntries(res.map(x => [x.alumno_id, x]));
   view.innerHTML = `<div class="encabezado"><h1>Alumnos</h1><a class="btn chico" href="#/alumnos/nuevo">+ Inscribir</a></div>
-    <div class="barra"><input class="crece" id="buscar" type="search" placeholder="Buscar por nombre o RUT">
+    <div class="barra"><input class="crece" id="buscar" type="search" placeholder="Buscar por nombre">
       <select id="fcat" style="width:auto"><option value="">Todas las categorías</option>${S.categorias.map(c => `<option value="${c.id}" ${String(c.id) === params.get('cat') ? 'selected' : ''}>${esc(c.nombre)}</option>`).join('')}<option value="sin">Sin categoría</option></select>
       <select id="fest" style="width:auto"><option value="activo">Activos</option><option value="inactivo">Inactivos</option><option value="">Todos</option></select></div>
     <p class="muted" id="conteo"></p><ul class="lista" id="lista"></ul>`;
   const pintar = () => {
     const t = view.querySelector('#buscar').value.toLowerCase().trim();
-    const tc = limpiarRut(t);
     const fc = view.querySelector('#fcat').value, fe = view.querySelector('#fest').value;
     const l = alumnos.filter(a =>
       (!fe || a.estado === fe) &&
       (!fc || (fc === 'sin' ? !a.categoria_id : String(a.categoria_id) === fc)) &&
-      (!t || nombreAlumno(a).toLowerCase().includes(t) || (tc.length > 3 && limpiarRut(a.rut).includes(tc))));
+      (!t || nombreAlumno(a).toLowerCase().includes(t)));
     view.querySelector('#conteo').textContent = `${l.length} alumno(s)`;
     view.querySelector('#lista').innerHTML = l.length ? l.map(a => {
       const x = r[a.id], p = x ? pct(x.asistidas, x.total) : null;
       return `<li><a class="fila" href="#/alumno/${a.id}"><span><b>${esc(a.apellidos)}, ${esc(a.nombres)}</b><br>
-        <small>${esc(nomCat(a.categoria_id))} · ${edad(a.fecha_nacimiento)} años ${a.condiciones_salud ? '· ⚕️' : ''} ${a.autoriza_imagen ? '' : '· 📵'}</small></span>
+        <small>${esc(nomCat(a.categoria_id))} ${a.autoriza_imagen ? '' : '· 📵 sin autorización de imagen'}</small></span>
         <span class="fila-der">${p === null ? '<small>—</small>' : `<b>${p}%</b>`}</span></a></li>`;
     }).join('') : '<div class="vacio">No hay alumnos con ese filtro.</div>';
   };
@@ -695,7 +650,7 @@ async function vFormSesion(ctx, { id }) {
       ${s ? '<div class="acciones"><button type="button" class="btn peligro chico" id="borrar">Eliminar sesión</button></div>' : ''}
     </form>`;
   const f = view.querySelector('#f');
-  view.querySelector('#plantilla').onclick = () => { if (!f.contenidos.value.trim() || confirm('¿Reemplazar el texto actual por la estructura?')) f.contenidos.value = PLANTILLA; };
+  view.querySelector('#plantilla').onclick = async () => { if (!f.contenidos.value.trim() || await confirmar('¿Reemplazar el texto actual por la estructura?')) f.contenidos.value = PLANTILLA; };
   f.onsubmit = async ev => {
     ev.preventDefault();
     const d = form2obj(f);
@@ -708,7 +663,7 @@ async function vFormSesion(ctx, { id }) {
   };
   const bb = view.querySelector('#borrar');
   if (bb) bb.onclick = async () => {
-    if (!confirm('Se eliminará la sesión con su asistencia y fotos registradas. Si no se hizo, mejor márcala como “suspendida”. ¿Eliminar definitivamente?')) return;
+    if (!await confirmar('Se eliminará la sesión con su asistencia y fotos registradas. Si no se hizo, mejor márcala como “suspendida”. ¿Eliminar definitivamente?')) return;
     try {
       const fotos = await q(sb.from('fotos_sesion').select('path').eq('sesion_id', s.id));
       if (fotos.length) await sb.storage.from('fotos-sesiones').remove(fotos.map(x => x.path));
@@ -779,14 +734,14 @@ async function vSesion(ctx, id) {
   const s = await q(sb.from('sesiones').select('*').eq('id', id).maybeSingle());
   if (!s) throw new Error('Sesión no encontrada');
   const [alumnosCat, marcas, fotos, plan] = await Promise.all([
-    q(sb.from('alumnos').select('id,nombres,apellidos,autoriza_imagen,condiciones_salud,estado,categoria_id').eq('categoria_id', s.categoria_id).order('apellidos').order('nombres')),
+    q(sb.from('alumnos').select('id,nombres,apellidos,autoriza_imagen,estado,categoria_id').eq('categoria_id', s.categoria_id).order('apellidos').order('nombres')),
     q(sb.from('asistencias').select('*').eq('sesion_id', id)),
     q(sb.from('fotos_sesion').select('*').eq('sesion_id', id).order('created_at')),
     s.planificacion_id ? q(sb.from('planificaciones').select('*').eq('id', s.planificacion_id).maybeSingle()) : null,
   ]);
   // alumnos que tienen marca en esta sesión aunque hoy estén inactivos o en otra categoría
   const idsMarcados = marcas.map(m => m.alumno_id).filter(i => !alumnosCat.some(a => a.id === i));
-  const extra = idsMarcados.length ? await q(sb.from('alumnos').select('id,nombres,apellidos,autoriza_imagen,condiciones_salud,estado,categoria_id').in('id', idsMarcados)) : [];
+  const extra = idsMarcados.length ? await q(sb.from('alumnos').select('id,nombres,apellidos,autoriza_imagen,estado,categoria_id').in('id', idsMarcados)) : [];
   if (!ctx.vigente()) return;
 
   const lista = [...alumnosCat.filter(a => a.estado === 'activo' || marcas.some(m => m.alumno_id === a.id)), ...extra];
@@ -857,7 +812,7 @@ async function vSesion(ctx, id) {
   view.querySelector('#todos').onclick = async () => {
     const sin = lista.filter(a => !M[a.id]);
     if (!sin.length) return toast('Todos ya están marcados.');
-    if (!confirm(`¿Marcar ${sin.length} alumno(s) sin registro como Presentes?`)) return;
+    if (!await confirmar(`¿Marcar ${sin.length} alumno(s) sin registro como Presentes?`)) return;
     for (const a of sin) await marcar(a.id, 'presente');
   };
   const vp = view.querySelector('#ver-plan');
@@ -872,7 +827,7 @@ async function vSesion(ctx, id) {
     cont.innerHTML = fotos.map(f => `<div class="foto"><a href="${esc(url[f.path] || '#')}" target="_blank" rel="noopener"><img src="${esc(url[f.path] || '')}" alt="Foto de la sesión" loading="lazy"></a>
       <button data-borrar-foto="${f.id}" title="Borrar foto">✕</button></div>`).join('');
     cont.querySelectorAll('[data-borrar-foto]').forEach(b => b.onclick = async () => {
-      if (!confirm('¿Borrar esta foto?')) return;
+      if (!await confirmar('¿Borrar esta foto?')) return;
       const f = fotos.find(x => x.id === b.dataset.borrarFoto);
       try {
         await sb.storage.from('fotos-sesiones').remove([f.path]);
@@ -906,7 +861,7 @@ async function vSesion(ctx, id) {
     let msg = '¿Finalizar la sesión?';
     if (!fotos.length) msg = 'Aún no hay foto de verificación.\n\n' + msg;
     if (c.sin) msg += `\n\n${c.sin} alumno(s) sin marcar quedarán como AUSENTES.`;
-    if (!confirm(msg)) return;
+    if (!await confirmar(msg)) return;
     bc.disabled = true;
     for (const a of lista.filter(a => !M[a.id])) await marcar(a.id, 'ausente');
     try {
@@ -926,7 +881,6 @@ function filaAsis(a, m, s) {
   return `<li class="asis-row" data-id="${a.id}" data-nombre="${esc(nombreAlumno(a).toLowerCase())}">
     <div class="asis-nombre"><a href="#/alumno/${a.id}">${esc(a.apellidos)}, ${esc(a.nombres)}</a>
       ${a.autoriza_imagen ? '' : ' <span title="Sin autorización de imagen">📵</span>'}
-      ${a.condiciones_salud ? ` <span title="${esc(a.condiciones_salud)}">⚕️</span>` : ''}
       ${otraCat ? ' <span class="tag">otra cat.</span>' : ''}
       <span class="asis-hora">${estadoTxt}</span></div>
     <div class="asis-btns">${ESTADOS.map(e => `<button class="eb ${e.k} ${m?.estado === e.k ? 'on' : ''}" data-estado="${e.k}" title="${e.t}" aria-label="${e.t}">${e.l}</button>`).join('')}</div></li>`;
@@ -972,7 +926,7 @@ async function vPlanificaciones(ctx) {
     if (ab) abrirArchivo('planificaciones', lista.find(p => p.id === ab.dataset.abrir).path);
     if (bo) {
       const p = lista.find(x => x.id === bo.dataset.borrar);
-      if (!confirm(`¿Eliminar “${p.titulo}”? El archivo se borra definitivamente.`)) return;
+      if (!await confirmar(`¿Eliminar “${p.titulo}”? El archivo se borra definitivamente.`)) return;
       try { await sb.storage.from('planificaciones').remove([p.path]); await q(sb.from('planificaciones').delete().eq('id', p.id)); toast('Eliminada.'); router(); }
       catch (e) { toast(traducir(e), true); }
     }
@@ -1011,7 +965,7 @@ async function vExportar(ctx) {
       <div class="dos"><div class="campo"><label>Desde</label><input type="date" name="desde" value="${mesActual()}-01"></div>
       <div class="campo"><label>Hasta</label><input type="date" name="hasta" value="${hoy()}"></div></div>
       <button class="btn">Descargar detalle</button></form>
-    <div class="card"><h3>Listado de alumnos</h3><p class="muted">Fichas completas con datos de contacto y autorizaciones.</p><button class="btn" id="alumnos">Descargar alumnos</button></div>`;
+    <div class="card"><h3>Listado de alumnos</h3><p class="muted">Alumnos con categoría, apoderado y autorizaciones.</p><button class="btn" id="alumnos">Descargar alumnos</button></div>`;
 
   view.querySelector('#fp').onsubmit = async ev => {
     ev.preventDefault();
@@ -1019,17 +973,17 @@ async function vExportar(ctx) {
     const [y, m] = mes.split('-').map(Number);
     try {
       const ses = await q(sb.from('sesiones').select('id,fecha,hora_inicio,estado').eq('categoria_id', categoria_id).gte('fecha', `${mes}-01`).lte('fecha', isoLocal(new Date(y, m, 0))).neq('estado', 'suspendida').order('fecha').order('hora_inicio'));
-      const al = await q(sb.from('alumnos').select('id,nombres,apellidos,rut,estado').eq('categoria_id', categoria_id).order('apellidos'));
+      const al = await q(sb.from('alumnos').select('id,nombres,apellidos,estado').eq('categoria_id', categoria_id).order('apellidos'));
       const asis = ses.length ? await traerTodo(sb.from('asistencias').select('sesion_id,alumno_id,estado').in('sesion_id', ses.map(s => s.id)).order('id')) : [];
       const M = {}; asis.forEach(a => { M[a.sesion_id + a.alumno_id] = a.estado; });
       const cod = { presente: 'P', atraso: 'T', ausente: 'A', justificado: 'J' };
       const filas = [[`${CONFIG.ACADEMIA} — Asistencia ${nomCat(Number(categoria_id))} — ${mes}`], [],
-        ['Alumno', 'RUT', ...ses.map(s => fechaD(s.fecha).toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit' })), 'Asistidas', 'Registradas', '% asistencia']];
+        ['Alumno', ...ses.map(s => fechaD(s.fecha).toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit' })), 'Asistidas', 'Registradas', '% asistencia']];
       for (const a of al) {
         const cel = ses.map(s => cod[M[s.id + a.id]] || '');
         if (a.estado === 'inactivo' && cel.every(c => !c)) continue;
         const asistidas = cel.filter(c => c === 'P' || c === 'T').length, reg = cel.filter(Boolean).length;
-        filas.push([`${a.apellidos}, ${a.nombres}`, fmtRut(a.rut), ...cel, asistidas, reg, reg ? pct(asistidas, reg) + '%' : '']);
+        filas.push([`${a.apellidos}, ${a.nombres}`, ...cel, asistidas, reg, reg ? pct(asistidas, reg) + '%' : '']);
       }
       filas.push([], ['P = presente · T = atraso · A = ausente · J = justificado']);
       descargar(`asistencia_${nomCat(Number(categoria_id))}_${mes}.csv`, csv(filas));
@@ -1041,12 +995,12 @@ async function vExportar(ctx) {
     const { desde, hasta } = form2obj(ev.target);
     try {
       const datos = await traerTodo(sb.from('asistencias')
-        .select('estado,hora_registro,alumnos(nombres,apellidos,rut),sesiones!inner(fecha,hora_inicio,categoria_id),profiles:registrado_por(nombre)')
+        .select('estado,hora_registro,alumnos(nombres,apellidos),sesiones!inner(fecha,hora_inicio,categoria_id),profiles:registrado_por(nombre)')
         .gte('sesiones.fecha', desde).lte('sesiones.fecha', hasta).order('id'));
       datos.sort((a, b) => (a.sesiones.fecha + a.sesiones.hora_inicio).localeCompare(b.sesiones.fecha + b.sesiones.hora_inicio));
-      const filas = [['Fecha sesión', 'Hora sesión', 'Categoría', 'Alumno', 'RUT', 'Estado', 'Marcado a las', 'Marcado por']];
+      const filas = [['Fecha sesión', 'Hora sesión', 'Categoría', 'Alumno', 'Estado', 'Marcado a las', 'Marcado por']];
       datos.forEach(d => filas.push([d.sesiones.fecha, hhmm(d.sesiones.hora_inicio), nomCat(d.sesiones.categoria_id),
-        d.alumnos ? `${d.alumnos.apellidos}, ${d.alumnos.nombres}` : '', fmtRut(d.alumnos?.rut), ETQ_ESTADO[d.estado],
+        d.alumnos ? `${d.alumnos.apellidos}, ${d.alumnos.nombres}` : '', ETQ_ESTADO[d.estado],
         new Date(d.hora_registro).toLocaleString('es-CL'), d.profiles?.nombre || '']));
       descargar(`asistencia_detalle_${desde}_a_${hasta}.csv`, csv(filas));
     } catch (e) { toast(traducir(e), true); }
@@ -1055,11 +1009,10 @@ async function vExportar(ctx) {
   view.querySelector('#alumnos').onclick = async () => {
     try {
       const al = await q(sb.from('alumnos').select('*').order('apellidos'));
-      const cols = [['apellidos', 'Apellidos'], ['nombres', 'Nombres'], ['rut', 'RUT'], ['fecha_nacimiento', 'Nacimiento'], ['categoria', 'Categoría'], ['sexo', 'Sexo'], ['colegio', 'Colegio'],
-        ['direccion', 'Dirección'], ['prevision', 'Previsión'], ['condiciones_salud', 'Salud'], ['apoderado_nombre', 'Apoderado'], ['apoderado_telefono', 'Teléfono'],
-        ['apoderado_email', 'Correo'], ['emergencia_nombre', 'Emergencia'], ['emergencia_telefono', 'Tel. emergencia'], ['autoriza_imagen', 'Autoriza imagen'], ['estado', 'Estado'], ['created_at', 'Inscripción']];
+      const cols = [['apellidos', 'Apellidos'], ['nombres', 'Nombres'], ['categoria', 'Categoría'], ['apoderado_nombre', 'Apoderado/a'],
+        ['apoderado_telefono', 'Teléfono'], ['apoderado_email', 'Correo'], ['autoriza_imagen', 'Autoriza imagen'], ['estado', 'Estado'], ['created_at', 'Inscripción']];
       const filas = [cols.map(c => c[1]), ...al.map(a => cols.map(([k]) =>
-        k === 'categoria' ? nomCat(a.categoria_id) : k === 'rut' ? fmtRut(a.rut) : k === 'autoriza_imagen' ? (a.autoriza_imagen ? 'Sí' : 'No')
+        k === 'categoria' ? nomCat(a.categoria_id) : k === 'autoriza_imagen' ? (a.autoriza_imagen ? 'Sí' : 'No')
           : k === 'created_at' ? new Date(a.created_at).toLocaleDateString('es-CL') : a[k]))];
       descargar(`alumnos_${hoy()}.csv`, csv(filas));
     } catch (e) { toast(traducir(e), true); }
@@ -1100,19 +1053,16 @@ async function vCategorias(ctx) {
   const fila = c => `<form class="card" data-id="${c?.id || ''}">
     <div class="dos"><div class="campo"><label>Nombre</label><input name="nombre" required value="${esc(c?.nombre || '')}" placeholder="Sub-10"></div>
     <div class="campo"><label>Descripción</label><input name="descripcion" value="${esc(c?.descripcion || '')}" placeholder="8 a 10 años"></div></div>
-    <div class="dos"><div class="campo"><label>Nacidos desde (año)</label><input type="number" name="anio_desde" required value="${c?.anio_desde || ''}"></div>
-    <div class="campo"><label>Nacidos hasta (año)</label><input type="number" name="anio_hasta" required value="${c?.anio_hasta || ''}"></div></div>
     <div class="dos"><div class="campo"><label>Orden</label><input type="number" name="orden" value="${c?.orden ?? 0}"></div>
     <label class="check" style="align-self:end"><input type="checkbox" name="activa" ${c?.activa !== false ? 'checked' : ''}><span>Activa</span></label></div>
     <button class="btn chico">${c ? 'Guardar' : 'Agregar categoría'}</button></form>`;
   view.innerHTML = `<h1>Categorías</h1>
-    <p class="muted">La categoría se asigna sola al inscribir según el año de nacimiento. Actualiza los años al comenzar cada temporada.</p>
+    <p class="muted">Al inscribir, el apoderado elige la categoría. La descripción (por ejemplo, “8 a 10 años”) le ayuda a elegir bien.</p>
     ${S.categorias.map(fila).join('')}<h2>Nueva categoría</h2>${fila(null)}`;
   view.querySelectorAll('form').forEach(f => f.onsubmit = async ev => {
     ev.preventDefault();
     const d = form2obj(f);
-    const datos = { ...d, anio_desde: Number(d.anio_desde), anio_hasta: Number(d.anio_hasta), orden: Number(d.orden || 0) };
-    if (datos.anio_desde > datos.anio_hasta) return toast('“Desde” debe ser un año menor o igual que “hasta”.', true);
+    const datos = { ...d, orden: Number(d.orden || 0) };
     try {
       if (f.dataset.id) await q(sb.from('categorias').update(datos).eq('id', f.dataset.id));
       else await q(sb.from('categorias').insert(datos));

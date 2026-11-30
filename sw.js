@@ -1,6 +1,6 @@
 // Service worker: permite abrir la app sin señal (los datos se sincronizan al volver la conexión).
 // Si cambias archivos de la app, sube el número de versión para que los teléfonos se actualicen.
-const VERSION = 'academia-v2';
+const VERSION = 'academia-v3';
 const ARCHIVOS = ['./', './index.html', './styles.css', './app.js', './config.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/logo-deportes.jpg',
   './fonts/anton.woff2', './fonts/montserrat.woff2', './fonts/montserrat-italic.woff2'];

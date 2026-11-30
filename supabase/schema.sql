@@ -62,52 +62,40 @@ create trigger proteger_rol before update on public.profiles
   for each row execute function public.proteger_rol();
 
 -- ---------------------------------------------------------------------
--- 2. CATEGORÍAS (por año de nacimiento)
+-- 2. CATEGORÍAS
 -- ---------------------------------------------------------------------
 create table if not exists public.categorias (
   id          bigint generated always as identity primary key,
   nombre      text not null unique,
   descripcion text,
-  anio_desde  int not null,   -- año de nacimiento más antiguo
-  anio_hasta  int not null,   -- año de nacimiento más reciente
   orden       int not null default 0,
   activa      boolean not null default true
 );
 
 -- Temporada 2027: Sub-10 (8 a 10 años) y Sub-12 (10 a 12 años). Editables en la app.
-insert into public.categorias (nombre, descripcion, anio_desde, anio_hasta, orden) values
-  ('Sub-10', '8 a 10 años', 2017, 2019, 1),
-  ('Sub-12', '10 a 12 años', 2015, 2016, 2)
+insert into public.categorias (nombre, descripcion, orden) values
+  ('Sub-10', '8 a 10 años', 1),
+  ('Sub-12', '10 a 12 años', 2)
 on conflict (nombre) do nothing;
 
 -- ---------------------------------------------------------------------
--- 3. ALUMNOS (fichas)
+-- 3. ALUMNOS (fichas) — solo los datos mínimos necesarios
 -- ---------------------------------------------------------------------
 create table if not exists public.alumnos (
   id                    uuid primary key default gen_random_uuid(),
   apoderado_id          uuid references public.profiles(id) on delete set null default auth.uid(),
   nombres               text not null,
   apellidos             text not null,
-  rut                   text,
-  fecha_nacimiento      date not null,
-  sexo                  text check (sexo in ('F','M','Otro')),
   categoria_id          bigint references public.categorias(id) on delete set null,
-  colegio               text,
-  direccion             text,
-  prevision             text,
-  condiciones_salud     text,
   apoderado_nombre      text,
   apoderado_telefono    text,
   apoderado_email       text,
-  emergencia_nombre     text,
-  emergencia_telefono   text,
   autoriza_imagen       boolean not null default false,
   acepta_datos          boolean not null default false,
   estado                text not null default 'activo' check (estado in ('activo','inactivo')),
   created_at            timestamptz not null default now(),
   updated_at            timestamptz not null default now()
 );
-create unique index if not exists alumnos_rut_unico on public.alumnos (rut) where rut is not null and rut <> '';
 
 -- ---------------------------------------------------------------------
 -- 4. PLANIFICACIONES (archivos PDF/Word/Excel/imagen)
@@ -308,6 +296,15 @@ create policy academia_archivos_subir on storage.objects for insert to authentic
 drop policy if exists academia_archivos_borrar on storage.objects;
 create policy academia_archivos_borrar on storage.objects for delete to authenticated
   using (bucket_id in ('fotos-sesiones','planificaciones') and public.es_staff());
+
+-- =====================================================================
+-- PERMISOS DE ACCESO (las reglas de arriba deciden QUÉ filas ve cada uno)
+-- =====================================================================
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on all tables in schema public to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
+grant execute on function public.es_staff(), public.es_admin() to authenticated;
+revoke all on all tables in schema public from anon;
 
 -- =====================================================================
 -- PRIMER ADMINISTRADOR

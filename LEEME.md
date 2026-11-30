@@ -2,12 +2,12 @@
 
 Esta es una app web instalable, de código abierto (licencia MIT), para:
 
-- **Inscripción rápida**: el apoderado crea su cuenta, inscribe a su hijo o hija en unos 2 minutos, y la categoría se asigna sola según el año de nacimiento.
+- **Inscripción rápida**: el apoderado crea su cuenta e inscribe a su hijo o hija en 1 minuto. Solo se piden los datos mínimos: nombre y apellidos del alumno, categoría, nombre, teléfono y correo del apoderado, y las autorizaciones de datos e imagen.
 - **Asistencia al minuto**: el profe marca P / T / A / J (presente, atraso, ausente, justificado) y queda guardada la hora exacta y quién marcó. Si en la cancha no hay señal, la marca queda guardada en el teléfono y se envía sola al volver la conexión.
 - **Fotos de verificación**: foto grupal por sesión, comprimida, con fecha, hora, categoría y profesor estampados en la imagen. Las fotos son privadas: solo las ven profes y administradores.
 - **Sesiones de entrenamiento**: se crean una por una o como calendario completo (por ejemplo, todos los martes y jueves de enero), con objetivo, ejercicios y planificación vinculada.
 - **Planificaciones**: se suben archivos PDF, Word, Excel, PowerPoint o imágenes, ordenados por mes y categoría.
-- **Fichas de alumnos**: datos, salud, contactos, autorizaciones, % de asistencia, historial y observaciones del profe (internas o visibles para el apoderado).
+- **Fichas de alumnos**: nombre, categoría, apoderado, autorizaciones, % de asistencia, historial y observaciones del profe (internas o visibles para el apoderado).
 - **Exportar a Excel**: planilla mensual (alumno × sesión), detalle con la hora de cada marca y listado de alumnos.
 
 | Rol | Qué puede hacer |
@@ -16,7 +16,7 @@ Esta es una app web instalable, de código abierto (licencia MIT), para:
 | **Profe** | Todo lo de sesiones, asistencia, fotos, planificaciones, fichas y exportación |
 | **Admin** | Lo mismo que un profe, más dar permisos a usuarios y editar categorías |
 
-Las categorías vienen precargadas para la temporada 2027: **Sub-10 (8 a 10 años, nacidos 2017–2019)** y **Sub-12 (10 a 12 años, nacidos 2015–2016)**. Se pueden ajustar en *Más → Categorías*.
+Las categorías vienen precargadas: **Sub-10 (8 a 10 años)** y **Sub-12 (10 a 12 años)**. El apoderado elige la categoría al inscribir. Se pueden ajustar en *Más → Categorías*.
 
 ---
 
@@ -98,7 +98,7 @@ Para los apoderados, el enlace de inscripción está en **Más → Enlace de ins
 4. **Al terminar:** toca **Finalizar sesión**. Los que quedaron sin marcar pasan a *ausente*.
 5. **Fin de mes:** en *Más → Exportar a Excel*, descarga la planilla mensual para informes o rendiciones.
 
-Los íconos de la lista significan: ⚕️ el alumno tiene una indicación de salud (mantén el dedo encima, o abre la ficha, para leerla); 📵 no tiene autorización de imagen; ⏳ la marca está guardada en el teléfono, a la espera de señal.
+Los íconos de la lista significan: 📵 el alumno no tiene autorización de imagen; ⏳ la marca está guardada en el teléfono, a la espera de señal.
 
 ## Límites del plan gratuito de Supabase
 
@@ -108,7 +108,8 @@ Los íconos de la lista significan: ⚕️ el alumno tiene una indicación de sa
 
 ## Datos personales de menores
 
-- La inscripción exige aceptar el uso de los datos solo para la gestión de la academia, y pide por separado la autorización de imagen.
+- La ficha guarda solo lo mínimo: nombre y apellidos del alumno, su categoría, y el nombre, teléfono y correo del apoderado. No se piden RUT, fecha de nacimiento, dirección, colegio ni datos de salud.
+- La inscripción exige aceptar el uso de los datos solo para la inscripción y el control de asistencia, y pide por separado la autorización de imagen.
 - Las fotos y las planificaciones están en almacenamiento **privado**. Las fotos solo pueden verlas profes y administradores, a través de enlaces que vencen en una hora.
 - Cada apoderado ve solamente a sus propios hijos.
 - Si un apoderado pide eliminar los datos de su hijo o hija, un administrador puede hacerlo con **Eliminar ficha** en la ficha del alumno.
